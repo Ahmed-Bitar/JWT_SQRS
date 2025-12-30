@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using PROGECT_LIB.Data.DbContext;
 using PROGECT_LIB.Data.Model;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,7 +23,6 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
     options.Password.RequireUppercase = true;
     options.Password.RequireNonAlphanumeric = false;
     options.Password.RequiredLength = 6;
-    options.Password.RequiredUniqueChars = 1;
 
     options.SignIn.RequireConfirmedEmail = false;
 })
@@ -30,48 +30,28 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 .AddDefaultTokenProviders();
 #endregion
 
-#region 🔑 JWT
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-})
+#region 🔑 JWT Authentication
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
         ValidateAudience = true,
-        ValidateLifetime = false, // اجعلها true في الإنتاج
+        ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
+
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
-    };
 
-    options.Events = new JwtBearerEvents
-    {
-        OnAuthenticationFailed = context =>
-        {
-            Console.WriteLine("Authentication failed: " + context.Exception.Message);
-            return Task.CompletedTask;
-        },
-        OnTokenValidated = context =>
-        {
-            Console.WriteLine("Token validated for " + context.Principal.Identity?.Name);
-            return Task.CompletedTask;
-        }
+        IssuerSigningKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"])
+        ),
+
+        RoleClaimType = ClaimTypes.Role,
+        ClockSkew = TimeSpan.Zero
     };
 });
-#endregion
-
-#region 🧠 Memory Cache
-builder.Services.AddMemoryCache();
-#endregion
-
-#region ✉️ Scoped Services
-builder.Services.AddScoped<EmailVerificationService>();
 #endregion
 
 #region 🌐 CORS
@@ -86,26 +66,35 @@ builder.Services.AddCors(options =>
 });
 #endregion
 
+#region ✉️ Services
+builder.Services.AddScoped<EmailVerificationService>();
+#endregion
+
+#region 🧠 Memory Cache ✅ (الحل للمشكلة)
+builder.Services.AddMemoryCache();
+#endregion
+
 #region 📄 Controllers
 builder.Services.AddControllers();
 #endregion
 
-#region 📘 Swagger + JWT Support
+#region 📘 Swagger + JWT
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo
     {
-        Title = "Auth API",
+        Title = "JWT_SQRS API",
         Version = "v1"
     });
 
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Enter JWT Bearer token **_only_**",
         Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
+        Description = "Enter: Bearer {your JWT token}"
     });
 
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -113,9 +102,13 @@ builder.Services.AddSwaggerGen(c =>
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
             },
-            new List<string>()
+            Array.Empty<string>()
         }
     });
 });
@@ -123,51 +116,49 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-#region 🌱 Seed Roles and Users
+#region 🌱 Seed Roles & Users
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
     var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
+
     var seeder = new DbSeeder();
     await seeder.SeedRolesAndUsers(roleManager, userManager);
 }
 #endregion
 
 #region 🚀 Middleware
-
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Auth API V1");
-        c.RoutePrefix = string.Empty; // Swagger الصفحة الرئيسية
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "JWT_SQRS API");
+        c.RoutePrefix = string.Empty;
     });
 
+    // فتح Swagger تلقائيًا
     try
     {
-        var url = "https://localhost:7099"; // عدّل البورت إذا مختلف
+        var url = "https://localhost:7099";
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
             FileName = url,
             UseShellExecute = true
         });
     }
-    catch
-    {
-        // تجاهل أي خطأ في فتح المتصفح
-    }
+    catch { }
 }
 
 app.UseHttpsRedirection();
+
 app.UseCors("AllowAll");
 
-app.UseAuthentication();
+app.UseAuthentication(); // ⚠️ يجب قبل Authorization
 app.UseAuthorization();
 
 app.MapControllers();
-
 #endregion
 
 app.Run();

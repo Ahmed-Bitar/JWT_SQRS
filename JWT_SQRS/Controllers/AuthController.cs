@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -136,6 +137,73 @@ public class AuthController : ControllerBase
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
+
+
+    [HttpGet("check-token")]
+    public IActionResult CheckToken()
+    {
+        return Ok(new
+        {
+            IsValid = true,
+            User = User.Identity?.Name,
+            Claims = User.Claims.Select(c => new { c.Type, c.Value })
+        });
+    }
+    [HttpPost("validate-token")]
+    public IActionResult ValidateToken([FromBody] string token)
+    {
+        var tokenHandler = new JwtSecurityTokenHandler();
+        var key = Encoding.UTF8.GetBytes(_config["Jwt:Key"]);
+
+        try
+        {
+            var validationParameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key),
+
+                ValidateIssuer = true,
+                ValidIssuer = _config["Jwt:Issuer"],
+
+                ValidateAudience = true,
+                ValidAudience = _config["Jwt:Audience"],
+
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.Zero, // بدون سماحية وقت
+
+                RoleClaimType = ClaimTypes.Role
+            };
+
+            var principal = tokenHandler.ValidateToken(
+                token,
+                validationParameters,
+                out SecurityToken validatedToken
+            );
+
+            return Ok(new
+            {
+                IsValid = true,
+                Claims = principal.Claims.Select(c => new
+                {
+                    c.Type,
+                    c.Value
+                })
+            });
+        }
+        catch (SecurityTokenExpiredException)
+        {
+            return Unauthorized(new { IsValid = false, Message = "❌ Token منتهية" });
+        }
+        catch (SecurityTokenInvalidSignatureException)
+        {
+            return Unauthorized(new { IsValid = false, Message = "❌ Signature غير صحيحة" });
+        }
+        catch (Exception ex)
+        {
+            return Unauthorized(new { IsValid = false, Message = ex.Message });
+        }
+    }
+
 
     private string GenerateRefreshToken()
     {

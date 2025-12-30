@@ -1,30 +1,29 @@
-﻿
+﻿using Microsoft.AspNetCore.Identity;
 using System.Net.Mail;
-using PROGECT_LIB.Data.Model;
-using PROGECT_LIB.Data.ModelDto;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using PROGECT_LIB.Data.DbContext;
+using PROGECT_LIB.Data.Model;
+using PROGECT_LIB.Data.ModelDto;
 using PROGECT_LIB.Data.VerificationCodeModel;
+using Microsoft.AspNetCore.Authorization;
 
-namespace MedicalPark.Controllers
+namespace JWT_SQRS.Controllers
 {
     [ApiController]
-    [Route("api/doctors")]
-    [Authorize(Roles = "Hospital Manager")]
-    public class DoctorManagementApiController : ControllerBase
+    [Route("api/DoctorManagement")]
+    public class DoctorManagementController : ControllerBase
     {
+
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<ApplicationRole> _roleManager;
         private readonly EmailVerificationService _emailService;
-        private readonly  AppDbContext _context;
+        private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
 
         private static readonly TimeSpan CodeValidityDuration = TimeSpan.FromMinutes(2);
 
-        public DoctorManagementApiController(
+        public DoctorManagementController(
             UserManager<ApplicationUser> userManager,
             RoleManager<ApplicationRole> roleManager,
             EmailVerificationService emailService,
@@ -37,8 +36,14 @@ namespace MedicalPark.Controllers
             _context = context;
             _cache = cache;
         }
+        [HttpGet("rundum")]
 
-        [HttpPost("send-verification")]
+        public async Task<int> rundum()
+        {
+            return 5;
+
+        }
+        [HttpPost("sendverification")]
         public async Task<IActionResult> SendVerification([FromBody] string email)
         {
             if (!IsValidEmail(email))
@@ -130,6 +135,4 @@ namespace MedicalPark.Controllers
             }
         }
     }
-
-    
 }

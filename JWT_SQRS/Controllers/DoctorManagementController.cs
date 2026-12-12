@@ -119,7 +119,6 @@ namespace JWT_SQRS.Controllers
             return Ok(new { message = "Doctor registered successfully" });
         }
 
-        // ================= HELPERS =================
         private string GenerateCode()
             => new Random().Next(100000, 999999).ToString();
 
